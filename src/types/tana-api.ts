@@ -56,14 +56,52 @@ export interface TanaFieldNode {
   children?: TanaNode[];
 }
 
-export type TanaNode = 
-  | TanaPlainNode 
-  | TanaReferenceNode 
-  | TanaDateNode 
-  | TanaUrlNode 
-  | TanaBooleanNode 
+export type TanaNode =
+  | TanaPlainNode
+  | TanaReferenceNode
+  | TanaDateNode
+  | TanaUrlNode
+  | TanaBooleanNode
   | TanaFileNode
   | TanaFieldNode;
+
+// Type guards for TanaNode variants
+export function isTanaFieldNode(node: unknown): node is TanaFieldNode {
+  return (
+    typeof node === 'object' &&
+    node !== null &&
+    'type' in node &&
+    node.type === 'field' &&
+    'attributeId' in node &&
+    typeof (node as TanaFieldNode).attributeId === 'string'
+  );
+}
+
+export function isTanaPlainNode(node: unknown): node is TanaPlainNode {
+  return (
+    typeof node === 'object' &&
+    node !== null &&
+    (!('dataType' in node) || (node as TanaPlainNode).dataType === 'plain')
+  );
+}
+
+export function isTanaFileNode(node: unknown): node is TanaFileNode {
+  return (
+    typeof node === 'object' &&
+    node !== null &&
+    'dataType' in node &&
+    (node as TanaFileNode).dataType === 'file'
+  );
+}
+
+export function isTanaReferenceNode(node: unknown): node is TanaReferenceNode {
+  return (
+    typeof node === 'object' &&
+    node !== null &&
+    'dataType' in node &&
+    (node as TanaReferenceNode).dataType === 'reference'
+  );
+}
 
 // API Request Types
 export interface TanaCreateNodesRequest {

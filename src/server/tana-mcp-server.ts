@@ -7,14 +7,18 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { TanaClient } from './tana-client';
+import { logger } from './logger';
 import {
   TanaBooleanNode,
   TanaDateNode,
+  TanaFieldNode,
   TanaFileNode,
+  TanaNode,
   TanaPlainNode,
   TanaReferenceNode,
   TanaSupertag,
-  TanaUrlNode
+  TanaUrlNode,
+  isTanaFieldNode
 } from '../types/tana-api';
 
 // Define Zod schemas for validating inputs
@@ -60,6 +64,8 @@ export class TanaMcpServer {
       version: '1.2.0'
     });
 
+    logger.info('TanaMcpServer initialized');
+
     // Register tools
     this.registerTools();
 
@@ -79,8 +85,105 @@ export class TanaMcpServer {
 
     // Connect the server to the transport
     await this.server.connect(transport);
-    
-    // Server is ready - no logging to stderr to avoid protocol interference
+
+    logger.info('TanaMcpServer started and connected to transport');
+  }
+
+  /**
+   * Validate and convert a node from Zod schema to TanaNode
+   */
+  private validateAndConvertNode(node: z.infer<typeof NodeSchema>): TanaNode {
+    // Check for field node
+    if (node.type === 'field') {
+      if (!node.attributeId) {
+        throw new Error('Field node must have attributeId');
+      }
+      const fieldNode: TanaFieldNode = {
+        type: 'field',
+        attributeId: node.attributeId,
+        children: node.children ? node.children.map(child => this.validateAndConvertNode(child)) : undefined
+      };
+      return fieldNode;
+    }
+
+    // Check for typed nodes
+    if (node.dataType) {
+      switch (node.dataType) {
+        case 'reference':
+          if (!node.id) {
+            throw new Error('Reference node must have id');
+          }
+          return {
+            dataType: 'reference',
+            id: node.id
+          } as TanaReferenceNode;
+
+        case 'date':
+          if (!node.name) {
+            throw new Error('Date node must have name');
+          }
+          return {
+            dataType: 'date',
+            name: node.name,
+            description: node.description,
+            supertags: node.supertags
+          } as TanaDateNode;
+
+        case 'url':
+          if (!node.name) {
+            throw new Error('URL node must have name');
+          }
+          return {
+            dataType: 'url',
+            name: node.name,
+            description: node.description,
+            supertags: node.supertags
+          } as TanaUrlNode;
+
+        case 'boolean':
+          if (!node.name) {
+            throw new Error('Boolean node must have name');
+          }
+          return {
+            dataType: 'boolean',
+            name: node.name,
+            value: node.value ?? false,
+            description: node.description,
+            supertags: node.supertags
+          } as TanaBooleanNode;
+
+        case 'file':
+          if (!node.file || !node.filename || !node.contentType) {
+            throw new Error('File node must have file, filename, and contentType');
+          }
+          return {
+            dataType: 'file',
+            file: node.file,
+            filename: node.filename,
+            contentType: node.contentType,
+            description: node.description,
+            supertags: node.supertags
+          } as TanaFileNode;
+
+        default:
+          // Plain node with explicit dataType
+          return {
+            dataType: 'plain',
+            name: node.name,
+            description: node.description,
+            supertags: node.supertags,
+            children: node.children ? node.children.map(child => this.validateAndConvertNode(child)) : undefined
+          } as TanaPlainNode;
+      }
+    }
+
+    // Default to plain node
+    return {
+      name: node.name,
+      description: node.description,
+      supertags: node.supertags,
+      children: node.children ? node.children.map(child => this.validateAndConvertNode(child)) : undefined
+    } as TanaPlainNode;
   }
 
   /**
@@ -356,15 +459,19 @@ export class TanaMcpServer {
       },
       async ({ targetNodeId, attributeId, children }) => {
         try {
-          // Properly type the field node according to TanaFieldNode interface
-          const fieldNode = {
-            type: 'field' as const, // Use 'as const' to ensure type is "field"
+          // Properly construct a TanaFieldNode
+          const fieldNode: TanaFieldNode = {
+            type: 'field',
             attributeId,
-            children
+            children: children as TanaNode[] | undefined
           };
 
-          // Cast to TanaNode to satisfy the type system
-          const result = await this.tanaClient.createNode(targetNodeId, fieldNode as any);
+          // Validate using type guard
+          if (!isTanaFieldNode(fieldNode)) {
+            throw new Error('Invalid field node structure');
+          }
+
+          const result = await this.tanaClient.createNode(targetNodeId, fieldNode);
 
           return {
             content: [
@@ -432,8 +539,10 @@ export class TanaMcpServer {
       },
       async ({ targetNodeId, node }) => {
         try {
-          // Cast to TanaNode to satisfy the type system
-          const result = await this.tanaClient.createNode(targetNodeId, node as any);
+          // Validate and convert the node to a proper TanaNode
+          const tanaNode = this.validateAndConvertNode(node);
+
+          const result = await this.tanaClient.createNode(targetNodeId, tanaNode);
 
           return {
             content: [
