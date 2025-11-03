@@ -1,6 +1,6 @@
 {
   "name": "tana-mcp",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "A Model Context Protocol (MCP) server for Tana",
   "main": "dist/index.js",
   "bin": {

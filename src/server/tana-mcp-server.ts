@@ -61,7 +61,7 @@ export class TanaMcpServer {
     // Create the MCP server with proper capabilities
     this.server = new McpServer({
       name: 'Tana MCP Server',
-      version: '1.2.0'
+      version: '1.2.1'
     });
 
     logger.info('TanaMcpServer initialized');
@@ -1053,7 +1053,7 @@ Structured data fields.
         contents: [{
           uri: 'tana://info',
           mimeType: 'text/plain',
-          text: `Tana MCP Server v1.2.0
+          text: `Tana MCP Server v1.2.1
 Status: Connected
 API Endpoint: ${this.tanaClient['endpoint']}
 
